@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tibi</title>
+<meta name="claude:search" content="Tibi is a playful search-style page that collapses under gravity on the first click. Letters, search box, buttons and sticky notes fall, and can be dragged and thrown. Typing a word and pressing Enter drops a new note.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f7f9ff;--ink:#1d2340;--card:#fff;--line:#c9d0ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#151936;--ink:#eef0ff;--card:#232950;--line:#454d80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#151936;--ink:#eef0ff;--card:#232950;--line:#454d80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px Manrope,system-ui,sans-serif;min-height:100vh;overflow-x:hidden}
+main{display:flex;flex-direction:column;align-items:center;gap:22px;padding:9vh 16px 40px}
+h1{display:flex;margin:0;font-size:clamp(80px,24vw,150px);line-height:1}
+h1 span{display:block;padding:0 4px}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line)}
+input{width:min(520px,90vw);padding:14px 22px;border-radius:40px}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+button{padding:10px 18px;border-radius:10px;cursor:pointer}
+.notes{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;max-width:700px}
+.note{width:150px;padding:14px;color:#1d2340;background:#ffe27a;border-radius:4px}
+.note{color:var(--ink);background:var(--card);border:1px solid var(--line);border-left:4px solid #2f5bea;border-radius:6px}
+h1 span{color:var(--ink)!important;letter-spacing:-.04em}
+h1 span:last-child{color:#2f5bea!important}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:none;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
+body.on #bar{display:flex}
+#bar button{padding:8px 12px}
+#zone{position:fixed;width:120px;height:120px;border:3px dashed #2f5bea;border-radius:50%;display:none;place-items:center;pointer-events:none;font-weight:700;color:#2f5bea}
+.fall{position:fixed!important;margin:0!important;left:0;top:0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+body.on{overflow:hidden;height:100vh;touch-action:none}
+</style>
+</head>
+<body>
+<main>
+  <h1 aria-label="Tibi"><span class="b" style="color:#7b4dff">T</span><span class="b" style="color:#ff5c8a">i</span><span class="b" style="color:#00a884">b</span><span class="b" style="color:#ff8a1f">i</span></h1>
+  <form id="f"><input class="b" id="q" placeholder="Search Tibi" aria-label="Search Tibi" autocomplete="off"></form>
+  <div class="row">
+    <button class="b" type="button">Tibi Search</button>
+    <button class="b" type="button">Surprise me</button>
+  </div>
+  <div class="notes" id="notes">
+    <div class="b note">Welcome to Tibi</div>
+    <div class="b note">Drag and throw any item</div>
+    <div class="b note">Try the 30-second target game</div>
+    <div class="b note">Switch gravity off below</div>
+    <div class="b note">Type a word and press Enter</div>
+  </div>
+</main>
+<div id="zone">Drop here</div>
+<nav id="bar" aria-label="Games">
+  <button type="button" id="play">Target game</button>
+  <button type="button" id="zero">Zero gravity</button>
+  <button type="button" id="shake">Shake</button>
+  <button type="button" id="reset">Reset</button>
+  <output id="score" aria-live="polite"></output>
+</nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+const q=document.getElementById('q'),items=[];
+let engine,on=false;
+const surprises=['Great ideas start small','Stay curious','Take a short break','Keep going'];
+const wall=(x,y,w,h)=>Matter.Bodies.rectangle(x,y,w,h,{isStatic:true});
+let walls=[];
+function setWalls(){
+  const W=innerWidth,H=innerHeight;
+  Matter.Composite.remove(engine.world,walls);
+  walls=[wall(W/2,H+100-$('bar').offsetHeight,W+400,200),wall(W/2,-1100,W+400,200),wall(-100,H/2-500,200,H+1400),wall(W+100,H/2-500,200,H+1400)];
+  Matter.Composite.add(engine.world,walls);
+}
+function add(el,x,y,w,h){
+  el.classList.add('fall');
+  el.style.width=w+'px';el.style.height=h+'px';
+  document.body.appendChild(el);
+  const body=Matter.Bodies.rectangle(x+w/2,y+h/2,w,h,{restitution:.45,friction:.3});
+  Matter.Body.setAngularVelocity(body,(Math.random()-.5)*.08);
+  Matter.Composite.add(engine.world,body);
+  items.push({el,body,w,h});
+  draw();
+}
+function draw(){
+  for(const {el,body,w,h} of items)
+    el.style.transform=`translate(${body.position.x-w/2}px,${body.position.y-h/2}px) rotate(${body.angle}rad)`;
+}
+function start(){
+  if(on||!window.Matter)return;
+  on=true;
+  const els=[...document.querySelectorAll('.b')];
+  const rects=els.map(e=>e.getBoundingClientRect());
+  engine=Matter.Engine.create();
+  setWalls();
+  els.forEach((e,i)=>{const r=rects[i];add(e,r.left,Math.min(r.top,innerHeight-r.height),r.width,r.height)});
+  document.body.classList.add('on');
+  setWalls();
+  scrollTo(0,0);
+  const mouse=Matter.Mouse.create(document.body);
+  const mc=Matter.MouseConstraint.create(engine,{mouse,constraint:{stiffness:.2}});
+  Matter.Composite.add(engine.world,mc);
+  Matter.Events.on(mc,'startdrag',e=>{const it=items.find(i=>i.body===e.body);if(it)it.thrown=true});
+  let last=performance.now();
+  (function loop(t){
+    Matter.Engine.update(engine,Math.min(t-last||16,16.6));
+    last=t;draw();check();requestAnimationFrame(loop);
+  })(last);
+  addEventListener('resize',setWalls);
+}
+function drop(text){
+  const n=document.createElement('div');
+  n.className='note';n.textContent=text.slice(0,60);
+  document.getElementById('notes').appendChild(n);
+  const x=Math.random()*Math.max(innerWidth-150,0);
+  add(n,x,-160,150,90);
+}
+function act(el){
+  if(el===q)q.focus();
+  else if(el.textContent==='Surprise me')drop(surprises[Math.random()*surprises.length|0]);
+  else if(el.textContent==='Tibi Search')search();
+}
+function search(){
+  const v=q.value.trim();
+  if(v){drop(v);q.value=''}
+}
+const $=id=>document.getElementById(id);
+let playing=false,score=0,end=0,zx=0,zy=0,best=0;
+try{best=+localStorage.getItem('tibiBest')||0}catch(e){}
+function moveZone(){
+  zx=70+Math.random()*Math.max(innerWidth-140,0);
+  zy=90+Math.random()*Math.max(innerHeight*.5-90,0);
+  $('zone').style.left=zx-60+'px';$('zone').style.top=zy-60+'px';
+}
+function check(){
+  if(!playing)return;
+  const left=Math.ceil((end-Date.now())/1000);
+  if(left<=0){
+    playing=false;$('zone').style.display='none';
+    best=Math.max(best,score);
+    try{localStorage.setItem('tibiBest',best)}catch(e){}
+    $('score').textContent=`Time! Score ${score}, best ${best}`;return;
+  }
+  for(const i of items){
+    if(i.thrown&&Math.hypot(i.body.position.x-zx,i.body.position.y-zy)<60){score++;i.thrown=false;moveZone();break}
+  }
+  $('score').textContent=`Score ${score} · ${left}s`;
+}
+$('play').onclick=()=>{playing=true;score=0;end=Date.now()+30000;items.forEach(i=>i.thrown=false);$('zone').style.display='grid';moveZone()};
+const kick=s=>items.forEach(i=>Matter.Body.setVelocity(i.body,{x:(Math.random()-.5)*s,y:-Math.random()*s}));
+$('zero').onclick=()=>{const off=engine.gravity.y!==0;engine.gravity.y=off?0:1;$('zero').textContent=off?'Gravity on':'Zero gravity';if(off)kick(6)};
+$('shake').onclick=()=>kick(22);
+$('reset').onclick=()=>location.reload();
+for(const t of ['mousedown','touchstart','touchend'])$('bar').addEventListener(t,e=>e.stopPropagation());
+let down=null,first=true;
+addEventListener('pointerdown',e=>down={x:e.clientX,y:e.clientY},true);
+addEventListener('pointerup',e=>{
+  if(on&&!first&&down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<8){
+    const el=e.target.closest('input,button');
+    if(el)setTimeout(()=>act(el));
+  }
+},true);
+addEventListener('click',e=>{
+  if(!on){e.preventDefault();start();setTimeout(()=>first=false);return}
+  if(e.detail===0&&e.target.closest('button'))act(e.target);
+},true);
+document.getElementById('f').addEventListener('submit',e=>e.preventDefault());
+q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();start();first=false;search()}});
+</script>
+</body>
+</html>
